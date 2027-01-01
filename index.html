@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f6f3">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>青潮澎湃 · Pages 测试</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="brand"><span class="mark" aria-hidden="true">青</span><span>青潮澎湃</span></div>
+      <div class="top-actions">
+        <button type="button" id="check" class="text-button" disabled>刷新检查新版</button>
+        <button type="button" id="logout" class="text-button" hidden>退出</button>
+      </div>
+    </header>
+
+    <section class="hero" aria-labelledby="page-title">
+      <span class="hero-detail" aria-hidden="true"></span>
+      <p class="tag">Pages · 虚构数据</p>
+      <h1 id="page-title">活动报名测试</h1>
+      <p>验证手机访问、版本更新和回执下载。</p>
+    </section>
+
+    <section class="diagnostics" aria-label="访问检测">
+      <div><span>当前版本</span><strong id="version">检测中</strong></div>
+      <div><span>加载至版本就绪</span><strong id="load-time">—</strong></div>
+      <div><span>微信检测</span><strong id="wechat">—</strong></div>
+    </section>
+    <p class="notice" id="notice" role="status">正在读取发布版本…</p>
+
+    <section class="card" id="gate" aria-labelledby="gate-title" hidden>
+      <h2 id="gate-title">打开测试活动</h2>
+      <form id="unlock-form">
+        <label for="password">测试密码</label>
+        <input type="password" id="password" required maxlength="256" autocomplete="off">
+        <label class="check-label"><input type="checkbox" id="remember" checked>记住此设备</label>
+        <button class="primary" id="unlock" type="submit">打开活动</button>
+        <p class="form-message" id="unlock-message" role="status"></p>
+      </form>
+    </section>
+
+    <section class="card activity" id="activity" aria-labelledby="activity-title" hidden>
+      <p class="release-note" id="release-note"></p>
+      <h2 id="activity-title"></h2>
+      <p id="activity-copy" class="muted"></p>
+      <form id="receipt-form">
+        <label for="example">虚构报名示例</label>
+        <select id="example"></select>
+        <dl class="preview" id="preview"></dl>
+        <button class="primary" id="generate" type="submit">生成加密回执</button>
+        <p class="form-message" id="receipt-message" role="status"></p>
+      </form>
+      <div class="receipt" id="receipt-result" hidden>
+        <a class="primary" id="download" download>下载回执文件</a>
+        <details id="fallback">
+          <summary>下载受限？复制回执文本</summary>
+          <label for="receipt-text">加密回执文本</label>
+          <textarea id="receipt-text" readonly rows="4" spellcheck="false"></textarea>
+          <button type="button" class="secondary" id="copy">复制加密文本</button>
+          <p class="muted">若无法复制，可长按文本全选，或在系统浏览器打开本页重新生成。</p>
+        </details>
+      </div>
+    </section>
+    <footer>仅用预置虚构资料。回执在手机本地生成。</footer>
+  </main>
+</body>
+</html>
