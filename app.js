@@ -35,7 +35,7 @@ function forgetKey() {
 function readKey(epoch) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved?.epoch === epoch) return fromBase64(saved.key);
+    if (saved && saved.epoch === epoch) return fromBase64(saved.key);
     if (saved) forgetKey();
   } catch {
     forgetKey();
@@ -81,9 +81,11 @@ function lock() {
   byId('logout').hidden = true;
   byId('gate').hidden = false;
   byId('password').value = '';
-  byId('unlock-message').textContent = '';
-  byId('example').replaceChildren();
-  byId('preview').replaceChildren();
+  byId('password').type = 'password';
+  byId('reveal').textContent = '显示';
+  feedback('输入密码后，点「打开活动」。');
+  byId('example').textContent = '';
+  byId('preview').textContent = '';
   for (const id of ['release-note', 'activity-title', 'activity-copy']) byId(id).textContent = '';
 }
 
@@ -94,28 +96,35 @@ function renderExample() {
     ['姓名', form.name], ['队名', form.team], ['作品名称', form.project],
   ];
   if (form.teammate) rows.push(['虚构队员', form.teammate]);
-  byId('preview').replaceChildren(...rows.map(([label, value]) => {
+  byId('preview').textContent = '';
+  rows.forEach(([label, value]) => {
     const row = document.createElement('div');
     const name = document.createElement('dt');
     const detail = document.createElement('dd');
     name.textContent = label;
     detail.textContent = value;
-    row.append(name, detail);
-    return row;
-  }));
+    row.appendChild(name);
+    row.appendChild(detail);
+    byId('preview').appendChild(row);
+  });
 }
 
 function showActivity(content, key) {
   activeContent = content;
   activeKey = key;
-  byId('gate').hidden = true;
-  byId('activity').hidden = false;
-  byId('logout').hidden = false;
   byId('release-note').textContent = content.note;
   byId('activity-title').textContent = content.title;
   byId('activity-copy').textContent = content.description;
-  byId('example').replaceChildren(...content.examples.map((form) => new Option(form.label)));
+  byId('example').textContent = '';
+  for (const form of content.examples) {
+    const option = document.createElement('option');
+    option.textContent = form.label;
+    byId('example').appendChild(option);
+  }
   renderExample();
+  byId('gate').hidden = true;
+  byId('activity').hidden = false;
+  byId('logout').hidden = false;
 }
 
 async function checkRelease() {
@@ -136,12 +145,12 @@ async function checkRelease() {
     if (next.format !== releaseFormat || !/^v[123]$/.test(next.version)) throw new Error('release format');
     byId('version').textContent = next.version;
     if (initial) byId('load-time').textContent = `${Math.round(performance.now())} ms`;
-    if (!window.crypto?.subtle) {
+    if (!window.crypto || !window.crypto.subtle) {
       note('此环境无法使用本地加密。请通过 HTTPS 访问，或在本机用预览工具打开。');
       return;
     }
     const elapsed = `${Math.round(performance.now() - start)} ms`;
-    if (previous?.id === next.id) {
+    if (previous && previous.id === next.id) {
       note(`${next.version} 已是当前发布版本 · 检查 ${elapsed}`);
       return;
     }
@@ -169,35 +178,78 @@ async function checkRelease() {
   }
 }
 
-byId('unlock-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
+function feedback(text, error = false) {
+  byId('unlock-message').textContent = text;
+  byId('unlock-message').dataset.error = String(error);
+}
+
+const passwordBox = byId('password');
+byId('reveal').addEventListener('click', () => {
+  const show = passwordBox.type === 'password';
+  passwordBox.type = show ? 'text' : 'password';
+  byId('reveal').textContent = show ? '隐藏' : '显示';
+});
+passwordBox.addEventListener('input', () => {
+  feedback(passwordBox.value ? '已输入 ' + passwordBox.value.length + ' 位，点「打开活动」继续。' : '请输入测试密码。');
+});
+passwordBox.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault();
+    unlock();
+  }
+});
+byId('unlock').addEventListener('click', unlock);
+
+async function unlock() {
   if (byId('unlock').disabled) return;
+  const password = passwordBox.value.trim();
+  if (!password) {
+    feedback('请先输入测试密码。', true);
+    return;
+  }
   const start = performance.now();
-  const password = byId('password').value;
-  byId('password').value = '';
+  passwordBox.blur();
+  passwordBox.disabled = true;
   byId('unlock').disabled = true;
   byId('check').disabled = true;
-  byId('unlock-message').textContent = '正在本地解锁…';
+  byId('unlock').textContent = '正在打开…';
+  feedback('正在本机验证密码…');
+  note('正在打开 ' + manifest.version + '，请稍候。');
+  let phase = '启动加密组件';
+  let timer;
   try {
-    const derived = await deriveKey(password, manifest.access);
-    const content = await openRelease(manifest, derived);
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), 12000);
+    });
+    const derived = await Promise.race([deriveKey(password, manifest.access), deadline]);
+    phase = '核验密码';
+    const content = await Promise.race([openRelease(manifest, derived), deadline]);
+    phase = '显示活动';
     const wantsRemember = byId('remember').checked;
+    showActivity(content, derived);
+    passwordBox.value = '';
     if (!wantsRemember) forgetKey();
     const saved = wantsRemember && rememberKey(manifest.access.epoch, derived);
-    showActivity(content, derived);
     const state = saved ? '已记住此设备' : wantsRemember ? '此浏览器未能保存记忆' : '仅本次打开';
     note(`${state} · 解锁 ${Math.round(performance.now() - start)} ms`);
-  } catch {
-    byId('unlock-message').textContent = '密码不正确或版本有变，请检查版本后重试。';
-    byId('password').focus();
+  } catch (error) {
+    const reason = error.message === 'timeout' ? phase + '超时，请重试。'
+      : phase === '核验密码' && error.name === 'OperationError'
+        ? '密码不正确，请核对 ' + manifest.version + ' 的密码和大小写。'
+        : phase + '失败（' + error.name + '），请在系统浏览器重试。';
+    if (phase === '显示活动') lock();
+    feedback(reason, true);
+    note(reason);
   } finally {
+    clearTimeout(timer);
+    passwordBox.disabled = false;
+    byId('unlock').textContent = '打开活动';
     byId('unlock').disabled = false;
     byId('check').disabled = false;
   }
-});
+}
 
-byId('receipt-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
+byId('generate').addEventListener('click', async () => {
   const content = activeContent;
   const release = manifest;
   const index = byId('example').selectedIndex;
